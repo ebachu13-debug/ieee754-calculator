@@ -525,8 +525,77 @@
     return res;
   }
 
+  // ───────────────────────── 정수 비트 패턴 / 바이트 순서 ─────────────────────────
+  /**
+   * 10진 정수를 비트 패턴으로 파싱 (예: 1159220176 → 0x45184BD0).
+   * 0 … 2^n−1 (부호 없는 정수) 또는 −2^(n−1) … −1 (2의 보수) 범위를 받는다.
+   */
+  function parseIntegerBits(str, f) {
+    f = fmtOf(f);
+    const t = String(str).replace(/[\s_,]/g, '');
+    if (t === '') return { ok: false, error: '값을 입력하세요.' };
+    if (!/^[+-]?\d+$/.test(t)) return { ok: false, error: '10진 정수만 입력하세요 (예: 1159220176). 소수점·지수는 쓸 수 없습니다.' };
+    let v = BigInt(t);
+    const max = mask(f.bits);
+    const minNeg = -(1n << BigInt(f.bits - 1));
+    if (v > max || v < minNeg) {
+      return { ok: false, error: `${f.name}(${f.bits}비트) 범위를 벗어났습니다: 0 ~ ${max} (음수는 ${minNeg}까지)` };
+    }
+    if (v < 0n) v += 1n << BigInt(f.bits); // 2의 보수
+    return { ok: true, bits: v };
+  }
+
+  /** 16진 비트 패턴 (짧으면 앞을 0으로 채움). 0x, 공백, 언더스코어 허용 */
+  function parseHexLoose(str, f) {
+    f = fmtOf(f);
+    let t = String(str).replace(/[\s_]/g, '');
+    if (/^0x/i.test(t)) t = t.slice(2);
+    if (t === '') return { ok: false, error: '16진 값을 입력하세요.' };
+    const bad = t.match(/[^0-9a-f]/i);
+    if (bad) return { ok: false, error: `16진수가 아닌 문자가 있습니다: "${bad[0]}"` };
+    if (t.length > f.hexDigits) return { ok: false, error: `${f.name}는 16진 최대 ${f.hexDigits}자리입니다 (현재 ${t.length}자리).` };
+    return { ok: true, bits: BigInt('0x' + t) };
+  }
+
+  const BYTE_ORDERS = [
+    { id: 'ABCD', label: 'ABCD (그대로)' },
+    { id: 'CDAB', label: 'CDAB (워드 교환)' },
+    { id: 'BADC', label: 'BADC (바이트 교환)' },
+    { id: 'DCBA', label: 'DCBA (리틀 엔디언)' },
+  ];
+
+  /**
+   * 바이트 순서 재배열. 입력이 장비(PLC/Modbus 등)의 레지스터 순서일 때 IEEE-754 순서로 되돌린다.
+   *  ABCD: 그대로 / CDAB: 16비트 워드 순서 반전 / BADC: 워드 안의 두 바이트 교환 / DCBA: 바이트 전체 반전
+   * float64에서도 같은 규칙(16비트 워드 단위)으로 적용된다.
+   */
+  function reorderBytes(bits, f, order) {
+    f = fmtOf(f);
+    const n = f.bits / 8;
+    const bytes = [];
+    for (let i = n - 1; i >= 0; i--) bytes.push(Number((bits >> BigInt(i * 8)) & 0xFFn));
+    let out;
+    switch (order) {
+      case 'ABCD': case undefined: out = bytes; break;
+      case 'DCBA': out = bytes.slice().reverse(); break;
+      case 'CDAB': {
+        out = [];
+        for (let w = n / 2 - 1; w >= 0; w--) out.push(bytes[2 * w], bytes[2 * w + 1]);
+        break;
+      }
+      case 'BADC': {
+        out = [];
+        for (let w = 0; w < n / 2; w++) out.push(bytes[2 * w + 1], bytes[2 * w]);
+        break;
+      }
+      default: throw new Error('알 수 없는 바이트 순서: ' + order);
+    }
+    return out.reduce((acc, b) => (acc << 8n) | BigInt(b), 0n);
+  }
+
   return {
-    FORMATS, SPECIALS, OPS: Object.keys(OPS),
+    FORMATS, SPECIALS, OPS: Object.keys(OPS), BYTE_ORDERS,
+    parseIntegerBits, parseHexLoose, reorderBytes,
     numberToBits, bitsToNumber, decompose, compose, toScaled, toRational,
     exactDecimal, scaledToDecimal, shortestDecimal,
     parseHex, parseDecimal, parseDecimalExact,

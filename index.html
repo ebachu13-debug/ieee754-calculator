@@ -3,111 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>IEEE-754 부동소수점 계산기</title>
-  <meta name="description" content="float32 / float64 비트 패턴, 정확한 저장값, 연산 오차를 보여주는 IEEE-754 계산기">
+  <title>IEEE-754 변환기</title>
+  <meta name="description" content="10진 정수 또는 16진 비트 패턴을 IEEE-754 부동소수점 값으로 변환">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="topbar">
-    <h1>IEEE-754 부동소수점 계산기</h1>
-    <span class="seg-label" id="prec-label">정밀도</span>
-    <div class="seg" id="precision" role="group" aria-labelledby="prec-label">
-      <button type="button" data-prec="float32" aria-pressed="true">float32</button>
-      <button type="button" data-prec="float64" aria-pressed="false">float64</button>
-    </div>
-    <nav><a href="./tests.html">단위 테스트</a></nav>
+    <h1>IEEE-754 변환기</h1>
+    <nav><a href="./detail.html">상세 계산기</a><a href="./tests.html">단위 테스트</a></nav>
   </header>
 
-  <main>
-    <!-- 변환기 -->
-    <section class="card" id="converter" aria-labelledby="conv-title">
-      <h2 id="conv-title">변환기</h2>
-      <div class="num-row">
-        <div class="seg" role="group" aria-label="입력 형식">
+  <main class="simple">
+    <section class="card">
+      <div class="simple-controls">
+        <div class="seg" id="s-mode" role="group" aria-label="입력 형식">
           <button type="button" data-mode="dec" aria-pressed="false">10진</button>
           <button type="button" data-mode="hex" aria-pressed="true">16진</button>
         </div>
-        <input class="num-input" type="text" spellcheck="false" autocomplete="off" aria-label="변환할 값" aria-describedby="conv-err">
+        <div class="seg" id="s-prec" role="group" aria-label="정밀도">
+          <button type="button" data-prec="float32" aria-pressed="true">float32</button>
+          <button type="button" data-prec="float64" aria-pressed="false">float64</button>
+        </div>
+        <label class="seg-label">바이트 순서
+          <select id="s-order"></select>
+        </label>
       </div>
-      <p class="input-error" id="conv-err" role="alert"></p>
-      <p class="input-note"></p>
-      <div class="bits" aria-label="비트 (클릭하면 반전)"></div>
-      <p class="hint">비트를 클릭하면 반전됩니다. <span class="c-s">■</span> 부호 <span class="c-e">■</span> 지수 <span class="c-m">■</span> 가수</p>
-      <div class="details"></div>
-    </section>
 
-    <!-- 특수값 -->
-    <section class="card" id="specials" aria-labelledby="sp-title">
-      <h2 id="sp-title">특수값 빠른 입력
-        <span class="seg-label" id="sp-target-label">넣을 곳</span>
-        <div class="seg" id="special-target" role="group" aria-labelledby="sp-target-label">
-          <button type="button" data-target="conv" aria-pressed="true">변환기</button>
-          <button type="button" data-target="A" aria-pressed="false">A</button>
-          <button type="button" data-target="B" aria-pressed="false">B</button>
-        </div>
-      </h2>
-      <div class="special-buttons"></div>
-      <p class="hint">특수값은 Number를 거치지 않고 비트를 직접 조립해서 넣습니다 (JS가 NaN 비트를 정규화하지 못하도록).</p>
-    </section>
+      <input id="s-input" class="num-input simple-input" type="text" inputmode="text" spellcheck="false" autocomplete="off"
+             aria-label="변환할 값" aria-describedby="s-error s-hint" value="45184BD0">
+      <p class="input-error" id="s-error" role="alert"></p>
+      <p class="hint" id="s-hint"></p>
 
-    <!-- 연산 -->
-    <section class="card" id="calc" aria-labelledby="calc-title">
-      <h2 id="calc-title">연산
-        <button type="button" class="btn small" id="example-01-02">예제: 0.1 + 0.2 (float64)</button>
-      </h2>
-      <div class="calc-grid">
-        <div class="operand" id="opA">
-          <div class="operand-head">
-            <span class="name">A</span>
-            <div class="seg" role="group" aria-label="A 입력 형식">
-              <button type="button" data-mode="dec" aria-pressed="false">10진</button>
-              <button type="button" data-mode="hex" aria-pressed="true">16진</button>
-            </div>
-            <input class="num-input" type="text" spellcheck="false" autocomplete="off" aria-label="피연산자 A" aria-describedby="opA-err">
-          </div>
-          <p class="input-error" id="opA-err" role="alert"></p>
-          <p class="input-note"></p>
-          <div class="summary-line"></div>
-          <div class="bits compact" aria-label="A 비트 (클릭하면 반전)"></div>
-        </div>
-
-        <div class="op-row">
-          <span class="seg-label" id="op-label">연산자</span>
-          <div class="seg" id="operator" role="group" aria-labelledby="op-label">
-            <button type="button" data-op="+" aria-pressed="true" aria-label="더하기">+</button>
-            <button type="button" data-op="-" aria-pressed="false" aria-label="빼기">−</button>
-            <button type="button" data-op="*" aria-pressed="false" aria-label="곱하기">×</button>
-            <button type="button" data-op="/" aria-pressed="false" aria-label="나누기">÷</button>
-          </div>
-        </div>
-
-        <div class="operand" id="opB">
-          <div class="operand-head">
-            <span class="name">B</span>
-            <div class="seg" role="group" aria-label="B 입력 형식">
-              <button type="button" data-mode="dec" aria-pressed="false">10진</button>
-              <button type="button" data-mode="hex" aria-pressed="true">16진</button>
-            </div>
-            <input class="num-input" type="text" spellcheck="false" autocomplete="off" aria-label="피연산자 B" aria-describedby="opB-err">
-          </div>
-          <p class="input-error" id="opB-err" role="alert"></p>
-          <p class="input-note"></p>
-          <div class="summary-line"></div>
-          <div class="bits compact" aria-label="B 비트 (클릭하면 반전)"></div>
-        </div>
-
-        <div class="result" id="result" aria-live="polite">
-          <h3 id="result-title">결과 A <span id="result-op">+</span> B</h3>
-          <div class="bits compact readonly" aria-label="결과 비트"></div>
-          <dl class="kv result-values"></dl>
-          <p class="calc-note"></p>
-          <div class="errors"></div>
-        </div>
+      <div class="simple-result" aria-live="polite">
+        <div class="simple-label">부동소수점 값</div>
+        <output id="s-value" class="simple-value"></output>
+        <dl class="kv simple-kv">
+          <dt>16진</dt><dd id="s-hex"></dd>
+          <dt>10진 정수</dt><dd id="s-int"></dd>
+        </dl>
       </div>
     </section>
   </main>
 
   <script src="./ieee754.js"></script>
-  <script src="./app.js"></script>
+  <script src="./simple.js"></script>
 </body>
 </html>

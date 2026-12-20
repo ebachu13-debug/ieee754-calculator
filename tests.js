@@ -437,6 +437,52 @@
     eq(I.exactDecimal(I.specialBits('epsilon', F32), F32), '0.00000011920928955078125');
   });
 
+  // ═════════════ 간단 변환기: 정수 비트 패턴 / 바이트 순서 ═════════════
+  test('간단 변환기', '10진 정수 1159220176 → 0x45184BD0 → 2436.73828125', () => {
+    const r = I.parseIntegerBits('1159220176', F32);
+    eq(r.ok, true);
+    eq(r.bits, 0x45184BD0n);
+    eq(I.exactDecimal(r.bits, F32), '2436.73828125');
+    eq(I.parseIntegerBits('1,159,220,176', F32).bits, 0x45184BD0n, '쉼표 허용');
+  });
+
+  test('간단 변환기', '워드 교환된 16진 4BD04518 (CDAB) → 2436.73828125', () => {
+    const r = I.parseHexLoose('4BD04518', F32);
+    eq(I.reorderBytes(r.bits, F32, 'CDAB'), 0x45184BD0n);
+    eq(I.exactDecimal(I.reorderBytes(r.bits, F32, 'CDAB'), F32), '2436.73828125');
+    eq(I.exactDecimal(I.reorderBytes(r.bits, F32, 'ABCD'), F32), '27298352', '그대로 읽으면 다른 값');
+  });
+
+  test('간단 변환기', '바이트 순서 재배열', () => {
+    eq(I.reorderBytes(0x11223344n, F32, 'ABCD'), 0x11223344n);
+    eq(I.reorderBytes(0x11223344n, F32, 'CDAB'), 0x33441122n);
+    eq(I.reorderBytes(0x11223344n, F32, 'BADC'), 0x22114433n);
+    eq(I.reorderBytes(0x11223344n, F32, 'DCBA'), 0x44332211n);
+    eq(I.reorderBytes(0x1122334455667788n, F64, 'CDAB'), 0x7788556633441122n);
+    eq(I.reorderBytes(0x1122334455667788n, F64, 'BADC'), 0x2211443366558877n);
+    eq(I.reorderBytes(0x1122334455667788n, F64, 'DCBA'), 0x8877665544332211n);
+    for (const o of ['CDAB', 'BADC', 'DCBA']) {
+      eq(I.reorderBytes(I.reorderBytes(0x0123456789ABCDEFn, F64, o), F64, o), 0x0123456789ABCDEFn, o + ' 두 번이면 원래대로');
+    }
+  });
+
+  test('간단 변환기', '정수 범위와 잘못된 입력', () => {
+    eq(I.parseIntegerBits('4294967295', F32).bits, 0xFFFFFFFFn);
+    eq(I.parseIntegerBits('-1', F32).bits, 0xFFFFFFFFn, '음수는 2의 보수');
+    eq(I.parseIntegerBits('-2147483648', F32).bits, 0x80000000n);
+    eq(I.parseIntegerBits('1065353216', F32).bits, 0x3F800000n);
+    eq(I.parseIntegerBits('18446744073709551615', F64).bits, 0xFFFFFFFFFFFFFFFFn, '64비트도 BigInt로 손실 없음');
+    eq(I.parseIntegerBits('4607182418800017408', F64).bits, 0x3FF0000000000000n);
+    for (const s of ['4294967296', '-2147483649', '1.5', '1e5', 'abc', '', '0x10']) {
+      eq(I.parseIntegerBits(s, F32).ok, false, JSON.stringify(s));
+    }
+    eq(I.parseHexLoose('3F8', F32).bits, 0x3F8n, '짧은 16진은 앞을 0으로');
+    eq(I.parseHexLoose('0x4518 4BD0', F32).bits, 0x45184BD0n);
+    eq(I.parseHexLoose('123456789', F32).ok, false, '9자리');
+    eq(I.parseHexLoose('12G4', F32).ok, false);
+    eq(I.parseHexLoose('', F32).ok, false);
+  });
+
   // ───── 실행기 ─────
   function run() {
     const results = [];
