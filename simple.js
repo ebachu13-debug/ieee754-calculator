@@ -29,9 +29,10 @@
   function render() {
     const f = state.fmt;
     const bits = I.reorderBytes(state.raw, f, state.order);
-    // float32는 정확한 저장값 그대로(최대 수십~150자리), float64는 일반 표기 + 아래 줄에 정확한 값
-    const shown = f.bits === 32 ? I.exactDecimal(bits, f) : I.displayString(bits, f);
-    const exact = I.exactDecimal(bits, f);
+    // 결과는 항상 정확한 저장값 (BigInt로 계산, float64 최대 수백 자리)
+    const shown = I.exactDecimal(bits, f);
+    // 길이가 긴 값을 읽기 쉽도록 일반 표기(예: -4.53155713452461e+232)를 보조로 보여준다
+    const approx = I.displayString(bits, f);
     $('s-fmt').textContent = `(${f.name}${state.prec === 'auto' ? ', 자동' : ''})`;
     $('s-value').textContent = shown;
     const hex = '0x' + I.bitsToHex(bits, f);
@@ -39,10 +40,10 @@
       ? hex
       : `${hex}  (입력 ${I.bitsToHex(state.raw, f)}을 ${state.order} 순서로 재배열)`;
     $('s-int').textContent = I.bitsToSignedString(bits, f);
-    // 정확한 값은 일반 표기와 다를 때만 보여준다 (예: 큰 수, 0.1처럼 끝나지 않는 근사)
-    const showExact = exact !== shown && shown !== 'NaN' && !/Infinity/.test(shown);
-    $('s-exact').textContent = showExact ? exact : '';
-    $('s-exact').hidden = $('s-exact-dt').hidden = !showExact;
+    const showApprox = approx !== shown && shown !== 'NaN' && !/Infinity/.test(shown);
+    $('s-exact').textContent = showApprox ? approx : '';
+    $('s-exact').hidden = $('s-exact-dt').hidden = !showApprox;
+    $('s-value').classList.toggle('long', shown.length > 40);
     result.classList.remove('stale');
   }
 
