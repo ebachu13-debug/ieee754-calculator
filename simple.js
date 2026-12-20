@@ -5,16 +5,17 @@
   const $ = (id) => document.getElementById(id);
 
   // prec: 'auto' | 'float32' | 'float64'. fmt: 마지막으로 해석에 쓴 실제 형식
-  const state = { mode: 'hex', prec: 'auto', fmt: I.FORMATS.float32, order: 'ABCD', raw: 0x45184BD0n };
+  const state = { mode: 'hex', prec: 'auto', fmt: I.FORMATS.float32, order: 'ABCD', raw: null }; // raw: 입력한 비트 패턴 (아직 없으면 null)
   const input = $('s-input'), errEl = $('s-error'), hintEl = $('s-hint');
   const result = document.querySelector('.simple-result');
 
   $('s-order').innerHTML = I.BYTE_ORDERS.map((o) => `<option value="${o.id}">${o.label}</option>`).join('');
 
   const fmtFor = (text) => (state.prec === 'auto' ? I.autoFormat(text, state.mode) : I.FORMATS[state.prec]);
-  const rawText = () => (state.mode === 'hex' ? I.bitsToHex(state.raw, state.fmt) : I.bitsToSignedString(state.raw, state.fmt));
+  const rawText = () => (state.raw === null ? '' : state.mode === 'hex' ? I.bitsToHex(state.raw, state.fmt) : I.bitsToSignedString(state.raw, state.fmt));
 
   function updateHint() {
+    input.placeholder = state.mode === 'dec' ? '10진 정수 입력' : '16진 입력';
     const auto = state.prec === 'auto';
     if (state.mode === 'dec') {
       hintEl.textContent = '비트 패턴을 10진 정수로 쓴 값을 입력하세요 (예: 1159220176 = 0x45184BD0). 음수는 2의 보수로 처리합니다.' +
@@ -49,11 +50,21 @@
 
   function clearResult() {
     for (const id of ['s-value', 's-hex', 's-int']) $(id).textContent = '—';
+    $('s-value').classList.remove('long');
+    result.classList.remove('stale');
     $('s-exact').hidden = $('s-exact-dt').hidden = true;
     $('s-fmt').textContent = '';
   }
 
   function parse() {
+    if (input.value.trim() === '') {
+      // 빈 입력: 오류 없이 결과만 비운다
+      errEl.textContent = '';
+      input.removeAttribute('aria-invalid');
+      state.raw = null;
+      clearResult();
+      return true;
+    }
     const f = fmtFor(input.value);
     const r = state.mode === 'dec' ? I.parseIntegerBits(input.value, f) : I.parseHexLoose(input.value, f);
     if (!r.ok) {
@@ -98,7 +109,7 @@
 
   $('s-order').addEventListener('change', (ev) => {
     state.order = ev.target.value;
-    if (!errEl.textContent) render();
+    if (!errEl.textContent && state.raw !== null) render();
   });
 
   input.addEventListener('input', parse);
