@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>IEEE-754 계산기 — 단위 테스트</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .test-list { list-style: none; padding: 0; margin: 0; font-family: var(--mono); font-size: 13px; }
+    .test-list li { padding: 6px 10px; border-bottom: 1px solid var(--line); }
+    .test-list li.fail { background: var(--err-bg); }
+    .test-list .mark { display: inline-block; width: 1.4em; font-weight: 700; }
+    .test-list li.pass .mark { color: var(--m); }
+    .test-list li.fail .mark { color: var(--err); }
+    .test-list .group { color: var(--muted); }
+    .test-list .msg { display: block; margin: 4px 0 0 1.4em; color: var(--err); white-space: pre-wrap; }
+    .summary { font-size: 18px; font-weight: 600; margin: 0 0 12px; }
+    .summary.pass { color: var(--m); }
+    .summary.fail { color: var(--err); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>단위 테스트</h1>
+    <nav><a href="./index.html">← 계산기로</a></nav>
+  </header>
+  <main>
+    <section class="card">
+      <p id="summary" class="summary">실행 중…</p>
+      <button type="button" id="rerun" class="btn">다시 실행</button>
+      <ul id="results" class="test-list"></ul>
+    </section>
+  </main>
+  <script src="./ieee754.js"></script>
+  <script src="./tests.js"></script>
+  <script>
+    (function () {
+      function render() {
+        const r = IEEE754Tests.run();
+        const ul = document.getElementById('results');
+        ul.textContent = '';
+        for (const x of r.results) {
+          const li = document.createElement('li');
+          li.className = x.ok ? 'pass' : 'fail';
+          li.innerHTML = '<span class="mark"></span><span class="group"></span> <span class="name"></span>';
+          li.querySelector('.mark').textContent = x.ok ? '✓' : '✗';
+          li.querySelector('.group').textContent = '[' + x.group + ']';
+          li.querySelector('.name').textContent = x.name + ' (' + x.ms + 'ms)';
+          if (!x.ok) {
+            const m = document.createElement('span');
+            m.className = 'msg';
+            m.textContent = x.error;
+            li.appendChild(m);
+            console.error('✗ [' + x.group + '] ' + x.name + ': ' + x.error);
+          }
+          ul.appendChild(li);
+        }
+        const s = document.getElementById('summary');
+        s.textContent = r.passed + '/' + r.total + ' 통과' + (r.failed ? ', ' + r.failed + ' 실패' : '');
+        s.className = 'summary ' + (r.failed ? 'fail' : 'pass');
+        document.title = (r.failed ? '✗ ' : '✓ ') + s.textContent + ' — IEEE-754 테스트';
+        console.log('IEEE-754 테스트: ' + s.textContent);
+        return r;
+      }
+      document.getElementById('rerun').addEventListener('click', render);
+      window.__testResult = render();
+    })();
+  </script>
+</body>
+</html>
