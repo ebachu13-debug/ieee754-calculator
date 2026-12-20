@@ -21,7 +21,8 @@
           <button type="button" data-mode="hex" aria-pressed="true">16진</button>
         </div>
         <div class="seg" id="s-prec" role="group" aria-label="정밀도">
-          <button type="button" data-prec="float32" aria-pressed="true">float32</button>
+          <button type="button" data-prec="auto" aria-pressed="true">자동</button>
+          <button type="button" data-prec="float32" aria-pressed="false">float32</button>
           <button type="button" data-prec="float64" aria-pressed="false">float64</button>
         </div>
         <label class="seg-label">바이트 순서
@@ -35,11 +36,12 @@
       <p class="hint" id="s-hint"></p>
 
       <div class="simple-result" aria-live="polite">
-        <div class="simple-label">부동소수점 값</div>
+        <div class="simple-label">부동소수점 값 <span id="s-fmt"></span></div>
         <output id="s-value" class="simple-value"></output>
         <dl class="kv simple-kv">
           <dt>16진</dt><dd id="s-hex"></dd>
           <dt>10진 정수</dt><dd id="s-int"></dd>
+          <dt id="s-exact-dt">정확한 값</dt><dd id="s-exact"></dd>
         </dl>
       </div>
     </section>

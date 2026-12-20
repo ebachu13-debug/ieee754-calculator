@@ -557,6 +557,38 @@
     return { ok: true, bits: BigInt('0x' + t) };
   }
 
+  /**
+   * 일반적인 계산기 표기: 값을 double(Number)로 바꿔 JS 최단 표기로 출력.
+   * float32도 double로 넓혀 출력하므로 0x45184BD0 → "2436.73828125", 0x3DCCCCCD → "0.10000000149011612".
+   */
+  function displayString(bits, f) {
+    f = fmtOf(f);
+    const p = decompose(bits, f);
+    if (p.kind === 'nan') return 'NaN';
+    if (p.kind === 'zero') return p.sign ? '-0' : '0';
+    return String(bitsToNumber(bits, f));
+  }
+
+  /** 비트 패턴을 부호 있는 정수(2의 보수)로: 0xF03D303D303D303D → "-1135698491667042243" */
+  function bitsToSignedString(bits, f) {
+    f = fmtOf(f);
+    const top = 1n << BigInt(f.bits - 1);
+    return (bits & top ? bits - (top << 1n) : bits).toString();
+  }
+
+  /** 자동 정밀도: 16진 9자리 이상 또는 32비트 정수 범위를 넘는 10진이면 float64 */
+  function autoFormat(str, mode) {
+    if (mode === 'hex') {
+      let t = String(str).replace(/[\s_]/g, '');
+      if (/^0x/i.test(t)) t = t.slice(2);
+      return t.length > 8 ? FORMATS.float64 : FORMATS.float32;
+    }
+    const t = String(str).replace(/[\s_,]/g, '');
+    if (!/^[+-]?\d+$/.test(t)) return FORMATS.float32;
+    const v = BigInt(t);
+    return v > 0xFFFFFFFFn || v < -0x80000000n ? FORMATS.float64 : FORMATS.float32;
+  }
+
   const BYTE_ORDERS = [
     { id: 'ABCD', label: 'ABCD (그대로)' },
     { id: 'CDAB', label: 'CDAB (워드 교환)' },
@@ -595,7 +627,7 @@
 
   return {
     FORMATS, SPECIALS, OPS: Object.keys(OPS), BYTE_ORDERS,
-    parseIntegerBits, parseHexLoose, reorderBytes,
+    parseIntegerBits, parseHexLoose, reorderBytes, displayString, bitsToSignedString, autoFormat,
     numberToBits, bitsToNumber, decompose, compose, toScaled, toRational,
     exactDecimal, scaledToDecimal, shortestDecimal,
     parseHex, parseDecimal, parseDecimalExact,

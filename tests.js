@@ -483,6 +483,41 @@
     eq(I.parseHexLoose('', F32).ok, false);
   });
 
+  test('간단 변환기', '64비트: F03D303D303D303D = -1135698491667042243 → -4.53155713452461e+232', () => {
+    const h = I.parseHexLoose('F03D303D303D303D', F64).bits;
+    const d = I.parseIntegerBits('-1135698491667042243', F64).bits;
+    eq(h, d, '16진과 10진이 같은 비트');
+    eq(I.displayString(h, F64), '-4.53155713452461e+232');
+    eq(I.bitsToSignedString(h, F64), '-1135698491667042243');
+    ok(I.exactDecimal(h, F64).startsWith('-453155713452461'), '정확값');
+    eq(I.exactDecimal(h, F64).length, 234, '정확값은 233자리 정수');
+  });
+
+  test('간단 변환기', '일반 표기와 부호 있는 정수', () => {
+    eq(I.displayString(0x45184BD0n, F32), '2436.73828125');
+    eq(I.displayString(0x3DCCCCCDn, F32), '0.10000000149011612', 'float32는 double로 넓혀 표기');
+    eq(I.displayString(0x80000000n, F32), '-0');
+    eq(I.displayString(0x7FC00000n, F32), 'NaN');
+    eq(I.displayString(0xFF800000n, F32), '-Infinity');
+    eq(I.displayString(0x400921FB54442D18n, F64), '3.141592653589793');
+    eq(I.bitsToSignedString(0x45184BD0n, F32), '1159220176');
+    eq(I.bitsToSignedString(0xC0490FDBn, F32), '-1068953637');
+    eq(I.bitsToSignedString(0xFFFFFFFFn, F32), '-1');
+    eq(I.bitsToSignedString(0x8000000000000000n, F64), '-9223372036854775808');
+  });
+
+  test('간단 변환기', '자동 정밀도 판별', () => {
+    eq(I.autoFormat('45184BD0', 'hex').name, 'float32');
+    eq(I.autoFormat('0x4518_4BD0', 'hex').name, 'float32');
+    eq(I.autoFormat('F03D303D303D303D', 'hex').name, 'float64');
+    eq(I.autoFormat('F03D 303D 303D 303D', 'hex').name, 'float64');
+    eq(I.autoFormat('1159220176', 'dec').name, 'float32');
+    eq(I.autoFormat('4294967295', 'dec').name, 'float32');
+    eq(I.autoFormat('-2147483648', 'dec').name, 'float32');
+    eq(I.autoFormat('4294967296', 'dec').name, 'float64');
+    eq(I.autoFormat('-1135698491667042243', 'dec').name, 'float64');
+  });
+
   // ───── 실행기 ─────
   function run() {
     const results = [];
