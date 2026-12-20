@@ -29,7 +29,8 @@
   function render() {
     const f = state.fmt;
     const bits = I.reorderBytes(state.raw, f, state.order);
-    const shown = I.displayString(bits, f);
+    // float32는 정확한 저장값 그대로(최대 수십~150자리), float64는 일반 표기 + 아래 줄에 정확한 값
+    const shown = f.bits === 32 ? I.exactDecimal(bits, f) : I.displayString(bits, f);
     const exact = I.exactDecimal(bits, f);
     $('s-fmt').textContent = `(${f.name}${state.prec === 'auto' ? ', 자동' : ''})`;
     $('s-value').textContent = shown;
