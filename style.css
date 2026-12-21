@@ -163,3 +163,4 @@ main.simple { max-width: 720px; }
 .simple-kv { margin-top: 0; }
 .simple-value.long { font-size: 18px; line-height: 1.45; }
 .value-main { font-weight: 700; }
+.kv .int-selected { font-weight: 700; }

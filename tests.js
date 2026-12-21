@@ -518,6 +518,54 @@
     eq(I.autoFormat('-1135698491667042243', 'dec').name, 'float64');
   });
 
+  test('Signed/Unsigned', '10진 정수 파싱: Signed / Unsigned 범위', () => {
+    // Signed int32: -2147483648 … 2147483647
+    eq(I.parseIntegerBits('-1', F32, 'signed').bits, 0xFFFFFFFFn);
+    eq(I.parseIntegerBits('2147483647', F32, 'signed').bits, 0x7FFFFFFFn);
+    eq(I.parseIntegerBits('-2147483648', F32, 'signed').bits, 0x80000000n);
+    eq(I.parseIntegerBits('2147483648', F32, 'signed').ok, false, 'int32 최대 초과');
+    ok(/Signed int32/.test(I.parseIntegerBits('2147483648', F32, 'signed').error), '오류에 형식 이름');
+    // Unsigned uint32: 0 … 4294967295
+    eq(I.parseIntegerBits('4294967295', F32, 'unsigned').bits, 0xFFFFFFFFn);
+    eq(I.parseIntegerBits('2147483648', F32, 'unsigned').bits, 0x80000000n);
+    eq(I.parseIntegerBits('-1', F32, 'unsigned').ok, false, '음수는 Unsigned 불가');
+    eq(I.parseIntegerBits('4294967296', F32, 'unsigned').ok, false);
+    // 64비트
+    eq(I.parseIntegerBits('-1135698491667042243', F64, 'signed').bits, 0xF03D303D303D303Dn);
+    eq(I.parseIntegerBits('17311045582042509373', F64, 'unsigned').bits, 0xF03D303D303D303Dn);
+    eq(I.parseIntegerBits('17311045582042509373', F64, 'signed').ok, false, 'int64 최대 초과');
+    eq(I.parseIntegerBits('9223372036854775807', F64, 'signed').bits, 0x7FFFFFFFFFFFFFFFn);
+    eq(I.parseIntegerBits('18446744073709551615', F64, 'unsigned').bits, 0xFFFFFFFFFFFFFFFFn);
+  });
+
+  test('Signed/Unsigned', '비트 패턴 → Signed / Unsigned 정수', () => {
+    eq(I.bitsToSignedString(0xFFFFFFFFn, F32), '-1');
+    eq(I.bitsToUnsignedString(0xFFFFFFFFn, F32), '4294967295');
+    eq(I.bitsToSignedString(0x45184BD0n, F32), '1159220176');
+    eq(I.bitsToUnsignedString(0x45184BD0n, F32), '1159220176', '최상위 비트 0이면 같음');
+    eq(I.bitsToSignedString(0xC0490FDBn, F32), '-1068953637');
+    eq(I.bitsToUnsignedString(0xC0490FDBn, F32), '3226013659');
+    eq(I.bitsToSignedString(0xF03D303D303D303Dn, F64), '-1135698491667042243');
+    eq(I.bitsToUnsignedString(0xF03D303D303D303Dn, F64), '17311045582042509373');
+    eq(I.bitsToUnsignedString(0x8000000000000000n, F64), '9223372036854775808');
+    // 왕복
+    const next = rng(4242);
+    for (let i = 0; i < 500; i++) {
+      const b = BigInt(next());
+      eq(I.parseIntegerBits(I.bitsToSignedString(b, F32), F32, 'signed').bits, b);
+      eq(I.parseIntegerBits(I.bitsToUnsignedString(b, F32), F32, 'unsigned').bits, b);
+    }
+  });
+
+  test('Signed/Unsigned', '자동 정밀도: Signed / Unsigned 범위 기준', () => {
+    eq(I.autoFormat('3000000000', 'dec', 'unsigned').name, 'float32', 'uint32 범위');
+    eq(I.autoFormat('3000000000', 'dec', 'signed').name, 'float64', 'int32 범위 초과');
+    eq(I.autoFormat('-5', 'dec', 'signed').name, 'float32');
+    eq(I.autoFormat('-5', 'dec', 'unsigned').name, 'float32', '음수 Unsigned는 32비트로 두고 오류 표시');
+    eq(I.autoFormat('17311045582042509373', 'dec', 'unsigned').name, 'float64');
+    eq(I.autoFormat('-1135698491667042243', 'dec', 'signed').name, 'float64');
+  });
+
   // ───── 실행기 ─────
   function run() {
     const results = [];

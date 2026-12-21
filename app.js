@@ -8,7 +8,8 @@
   const MINUS = '\u2212';
   const num = (n) => String(n).replace(/^-/, MINUS); // 표시용 마이너스 기호
 
-  const state = { fmt: I.FORMATS.float32 };
+  // signed: 10진 정수 입력/표시 방식 ('signed' = 2의 보수 int, 'unsigned' = uint)
+  const state = { fmt: I.FORMATS.float32, signed: 'signed' };
   const inputs = []; // 모든 NumberInput (정밀도 전환 시 일괄 변환)
 
   // ───────────────────────── 비트 표시 ─────────────────────────
@@ -61,18 +62,24 @@
     return `<button type="button" class="btn small" data-copy="${esc(text)}" title="복사">복사</button>`;
   }
 
-  /** 결과: 정확한 값(주), 간단 표기, 16진, 10진 정수(부호 있음) */
+  const intLabel = (sg, f) => (sg === 'signed' ? `Signed int${f.bits}` : `Unsigned uint${f.bits}`);
+  const intString = (bits, f, sg) => (sg === 'signed' ? I.bitsToSignedString(bits, f) : I.bitsToUnsignedString(bits, f));
+
+  /** 결과: 정확한 값(주), 간단 표기, 16진, Signed/Unsigned 정수 */
   function valueRows(bits, f) {
     const exact = I.exactDecimal(bits, f);
     const approx = I.displayString(bits, f);
     const hex = '0x' + I.bitsToHex(bits, f);
     const int = I.bitsToSignedString(bits, f);
+    const uint = I.bitsToUnsignedString(bits, f);
+    const sel = (sg) => (state.signed === sg ? ' class="int-selected"' : '');
     return `
       <dt>분류</dt><dd>${kindBadge(bits, f)}</dd>
       <dt>값 (정확)</dt><dd><span data-out="exact" class="value-main">${esc(exact)}</span>${copyBtn(exact)}</dd>
       <dt>간단 표기</dt><dd><span data-out="dec">${esc(approx)}</span>${copyBtn(approx)}</dd>
       <dt>16진</dt><dd><span data-out="hex">0x${esc(I.bitsToHexGrouped(bits, f))}</span>${copyBtn(hex)}</dd>
-      <dt>10진 정수</dt><dd><span data-out="int">${esc(int)}</span>${copyBtn(int)}</dd>`;
+      <dt${sel('signed')}>${intLabel('signed', f)}</dt><dd${sel('signed')}><span data-out="int">${esc(int)}</span>${copyBtn(int)}</dd>
+      <dt${sel('unsigned')}>${intLabel('unsigned', f)}</dt><dd${sel('unsigned')}><span data-out="uint">${esc(uint)}</span>${copyBtn(uint)}</dd>`;
   }
 
   function fieldRows(bits, f) {
@@ -156,12 +163,12 @@
       }
       let note = '';
       // 64비트가 필요한 입력(16진 9자리 이상, 32비트 범위를 넘는 정수)이면 float64로 자동 전환
-      if (this.f.bits === 32 && I.autoFormat(text, this.mode).bits === 64) {
+      if (this.f.bits === 32 && I.autoFormat(text, this.mode, state.signed).bits === 64) {
         switchPrecision(I.FORMATS.float64, this);
         note = '64비트 값이라 정밀도를 float64로 자동 전환했습니다.';
       }
       const f = this.f;
-      const r = this.mode === 'hex' ? I.parseHexLoose(text, f) : I.parseIntegerBits(text, f);
+      const r = this.mode === 'hex' ? I.parseHexLoose(text, f) : I.parseIntegerBits(text, f, state.signed);
       if (!r.ok) {
         // 잘못된 입력: 인라인 오류만 표시하고 이전 결과(bits)는 그대로 둔다
         this.valid = false;
@@ -185,9 +192,9 @@
 
     /** 현재 bits를 현재 형식의 텍스트로 입력창에 채운다 */
     refill() {
-      this.input.placeholder = this.mode === 'hex' ? '16진 입력' : '10진 정수 입력';
+      this.input.placeholder = this.mode === 'hex' ? '16진 입력' : `10진 정수 입력 (${state.signed === 'signed' ? 'Signed' : 'Unsigned'})`;
       if (this.bits === null) { this.input.value = ''; return; }
-      this.input.value = this.mode === 'hex' ? I.bitsToHex(this.bits, this.f) : I.bitsToSignedString(this.bits, this.f);
+      this.input.value = this.mode === 'hex' ? I.bitsToHex(this.bits, this.f) : intString(this.bits, this.f, state.signed);
     }
 
     setBits(bits) {
@@ -251,7 +258,7 @@
     const f = state.fmt;
     $('.summary-line', ni.root).innerHTML = ni.bits === null ? '' :
       `값 ${esc(I.exactDecimal(ni.bits, f))} · 16진 0x${esc(I.bitsToHexGrouped(ni.bits, f))} · ` +
-      `10진 정수 ${esc(I.bitsToSignedString(ni.bits, f))}`;
+      `${intLabel(state.signed, f)} ${esc(intString(ni.bits, f, state.signed))}`;
   }
 
   const signed = (r) => (r.n > 0n ? '+' : '');
@@ -365,6 +372,18 @@
 
   // ───────────────────────── 정밀도 전환 ─────────────────────────
   const listeners = { precision: [recompute, renderSpecialButtons] };
+  /** Signed/Unsigned 전환: 비트는 그대로 두고 10진 표기만 바꾼다 */
+  function switchSignedness(sg) {
+    $$('#signedness [data-sign]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sign === sg)));
+    if (sg === state.signed) return;
+    state.signed = sg;
+    inputs.forEach((ni) => {
+      if (ni.bits !== null || ni.mode === 'dec') { ni.refill(); ni.clearError(); }
+      ni.update();
+    });
+  }
+  $$('#signedness [data-sign]').forEach((btn) => btn.addEventListener('click', () => switchSignedness(btn.dataset.sign)));
+
   /** 정밀도 전환. skip: 지금 입력 중인 칸(값을 변환하지 않고 새 정밀도로 다시 파싱한다) */
   function switchPrecision(to, skip) {
     $$('#precision [data-prec]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.prec === to.name)));
@@ -394,5 +413,5 @@
   });
 
   // 디버깅/테스트용 노출
-  window.IEEE754App = { state, inputs, conv, calc, recompute, setOperator, setPrecision, switchPrecision, typeInto, NumberInput, renderBits, valueRows, kindBadge, formulaHTML, listeners, esc, num };
+  window.IEEE754App = { state, inputs, conv, calc, recompute, setOperator, setPrecision, switchPrecision, switchSignedness, typeInto, NumberInput, renderBits, valueRows, kindBadge, formulaHTML, listeners, esc, num };
 })();
