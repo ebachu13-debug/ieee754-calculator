@@ -120,11 +120,10 @@
 
   // ───────────────────────── 입력 컴포넌트 ─────────────────────────
   /**
-   * 형식 토글(10진 정수 / 16진 / 실수) + 입력창 + 인라인 오류 + 클릭 가능한 비트.
+   * 형식 토글(10진 정수 / 16진) + 입력창 + 인라인 오류 + 클릭 가능한 비트.
    *  - 10진: 비트 패턴을 정수로 쓴 값 (간단 변환기와 같은 규칙, 음수는 2의 보수)
    *  - 16진: 비트 패턴 (짧으면 앞을 0으로 채움)
-   *  - 실수: 0.1 같은 실수 값을 가장 가까운 부동소수점으로 반올림
-   * 상태의 원본은 bits(BigInt, 입력 전에는 null). intended는 실수 모드에서 입력한 텍스트의 정확한 유리수.
+   * 상태의 원본은 bits(BigInt, 입력 전에는 null).
    */
   class NumberInput {
     constructor(root, opts) {
@@ -132,7 +131,6 @@
       this.opts = opts || {};
       this.mode = this.opts.mode || 'hex';
       this.bits = this.opts.bits !== undefined ? this.opts.bits : null;
-      this.intended = null;
       this.valid = true;
       this.input = $('.num-input', root);
       this.errEl = $('.input-error', root);
@@ -152,21 +150,18 @@
       if (text.trim() === '') {
         // 빈 입력: 오류 없이 값을 비운다
         this.bits = null;
-        this.intended = null;
         this.clearError();
         this.update();
         return;
       }
       let note = '';
       // 64비트가 필요한 입력(16진 9자리 이상, 32비트 범위를 넘는 정수)이면 float64로 자동 전환
-      if (this.mode !== 'real' && this.f.bits === 32 && I.autoFormat(text, this.mode).bits === 64) {
+      if (this.f.bits === 32 && I.autoFormat(text, this.mode).bits === 64) {
         switchPrecision(I.FORMATS.float64, this);
         note = '64비트 값이라 정밀도를 float64로 자동 전환했습니다.';
       }
       const f = this.f;
-      const r = this.mode === 'hex' ? I.parseHexLoose(text, f)
-        : this.mode === 'dec' ? I.parseIntegerBits(text, f)
-          : I.parseDecimal(text, f);
+      const r = this.mode === 'hex' ? I.parseHexLoose(text, f) : I.parseIntegerBits(text, f);
       if (!r.ok) {
         // 잘못된 입력: 인라인 오류만 표시하고 이전 결과(bits)는 그대로 둔다
         this.valid = false;
@@ -177,7 +172,6 @@
         return;
       }
       this.bits = r.bits;
-      this.intended = this.mode === 'real' ? r.rational : null;
       this.clearError();
       this.update(true, note);
     }
@@ -191,19 +185,9 @@
 
     /** 현재 bits를 현재 형식의 텍스트로 입력창에 채운다 */
     refill() {
-      this.intended = null;
-      this.input.placeholder = { dec: '10진 정수 입력', hex: '16진 입력', real: '실수 입력 (예: 0.1)' }[this.mode];
+      this.input.placeholder = this.mode === 'hex' ? '16진 입력' : '10진 정수 입력';
       if (this.bits === null) { this.input.value = ''; return; }
-      if (this.mode === 'hex') {
-        this.input.value = I.bitsToHex(this.bits, this.f);
-      } else if (this.mode === 'dec') {
-        this.input.value = I.bitsToSignedString(this.bits, this.f);
-      } else {
-        const s = I.shortestDecimal(this.bits, this.f);
-        this.input.value = s;
-        const r = I.parseDecimal(s, this.f);
-        this.intended = r.ok ? r.rational : null;
-      }
+      this.input.value = this.mode === 'hex' ? I.bitsToHex(this.bits, this.f) : I.bitsToSignedString(this.bits, this.f);
     }
 
     setBits(bits) {
@@ -240,10 +224,7 @@
         this.noteEl.textContent = '';
       } else {
         renderBits(this.bitsEl, this.bits, this.f, (pos) => this.flip(pos));
-        const p = I.decompose(this.bits, this.f);
-        this.noteEl.textContent = note || (this.mode === 'real' && p.kind === 'nan' && this.bits !== I.canonicalNaN(this.f, p.sign)
-          ? '실수 표기로는 NaN의 signaling/페이로드 비트를 표현할 수 없어 "NaN"으로 표시합니다 (비트는 그대로 유지).'
-          : '');
+        this.noteEl.textContent = note || '';
       }
       this.opts.onChange && this.opts.onChange(this, notify !== false);
     }
@@ -313,7 +294,7 @@
       res.classList.remove('stale');
       return;
     }
-    const r = I.compute(A.bits, B.bits, op, f, A.intended, B.intended);
+    const r = I.compute(A.bits, B.bits, op, f);
     renderBits($('.bits', res), r.bits, f, null);
     $('.result-values', res).innerHTML = valueRows(r.bits, f);
 
@@ -325,16 +306,8 @@
     res.classList.toggle('stale', bad.length > 0);
 
     let html = '';
-    if (r.exactIntended) {
-      const sameAsStored = I.ratSub(r.exactIntended, r.exactStored).n === 0n;
-      html += errorBox('intended', '입력한 실수 값 기준 오차 (수학적 정확값과 비교)', r.exactIntended, r.errorIntended, null);
-      if (sameAsStored) html += '<p class="hint">입력한 실수 값이 정확히 저장되어 아래 기준과 정확값이 같습니다.</p>';
-    }
     if (r.exactStored) {
-      html += errorBox('stored', '저장된 피연산자 기준 오차 (이 연산의 반올림 오차)', r.exactStored, r.errorStored, r.ulp);
-    }
-    if (!r.exactIntended && r.exactStored && (A.mode !== 'real' || B.mode !== 'real')) {
-      html += '<p class="hint">A와 B를 모두 "실수"로 입력하면, 입력한 값(예: 0.1, 0.2) 그대로의 수학적 정확값과의 오차도 표시합니다.</p>';
+      html += errorBox('stored', '오차 (이 연산의 반올림 오차)', r.exactStored, r.errorStored, r.ulp);
     }
     $('.errors', res).innerHTML = html;
   }
@@ -360,8 +333,8 @@
   }
   $('#example-01-02').addEventListener('click', () => {
     setPrecision('float64');
-    typeInto(calc.A, 'real', '0.1');
-    typeInto(calc.B, 'real', '0.2');
+    typeInto(calc.A, 'hex', '3FB999999999999A'); // 0.1에 가장 가까운 float64
+    typeInto(calc.B, 'hex', '3FC999999999999A'); // 0.2에 가장 가까운 float64
     setOperator('+');
   });
   recompute();

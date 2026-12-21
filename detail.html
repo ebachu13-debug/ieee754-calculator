@@ -26,14 +26,13 @@
         <div class="seg" role="group" aria-label="입력 형식">
           <button type="button" data-mode="dec" aria-pressed="false">10진</button>
           <button type="button" data-mode="hex" aria-pressed="true">16진</button>
-              <button type="button" data-mode="real" aria-pressed="false">실수</button>
         </div>
         <input class="num-input" type="text" spellcheck="false" autocomplete="off" aria-label="변환할 값" aria-describedby="conv-err">
       </div>
       <p class="input-error" id="conv-err" role="alert"></p>
       <p class="input-note"></p>
       <div class="bits" aria-label="비트 (클릭하면 반전)"></div>
-      <p class="hint">10진: 비트 패턴을 정수로 쓴 값 (예: 1159220176) · 16진: 비트 패턴 · 실수: 0.1, -3.5 같은 실수 값. 비트를 클릭하면 반전됩니다. <span class="c-s">■</span> 부호 <span class="c-e">■</span> 지수 <span class="c-m">■</span> 가수</p>
+      <p class="hint">10진: 비트 패턴을 정수로 쓴 값 (예: 1159220176) · 16진: 비트 패턴. 비트를 클릭하면 반전됩니다. <span class="c-s">■</span> 부호 <span class="c-e">■</span> 지수 <span class="c-m">■</span> 가수</p>
       <div class="details"></div>
     </section>
 
@@ -63,7 +62,6 @@
             <div class="seg" role="group" aria-label="A 입력 형식">
               <button type="button" data-mode="dec" aria-pressed="false">10진</button>
               <button type="button" data-mode="hex" aria-pressed="true">16진</button>
-              <button type="button" data-mode="real" aria-pressed="false">실수</button>
             </div>
             <input class="num-input" type="text" spellcheck="false" autocomplete="off" aria-label="피연산자 A" aria-describedby="opA-err">
           </div>
@@ -89,7 +87,6 @@
             <div class="seg" role="group" aria-label="B 입력 형식">
               <button type="button" data-mode="dec" aria-pressed="false">10진</button>
               <button type="button" data-mode="hex" aria-pressed="true">16진</button>
-              <button type="button" data-mode="real" aria-pressed="false">실수</button>
             </div>
             <input class="num-input" type="text" spellcheck="false" autocomplete="off" aria-label="피연산자 B" aria-describedby="opB-err">
           </div>
