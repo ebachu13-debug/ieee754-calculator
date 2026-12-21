@@ -61,28 +61,18 @@
     return `<button type="button" class="btn small" data-copy="${esc(text)}" title="복사">복사</button>`;
   }
 
-  /** 정수 표기: 양수는 + 를 붙인다 (예: -4035, +61501) */
-  const fmtInt = (v) => (v > 0n ? '+' + v.toString() : v.toString());
-
-  /**
-   * 결과: 정확한 값(주), 간단 표기, 16진, Signed/Unsigned 정수.
-   * width: Signed/Unsigned로 읽을 비트 폭 (입력한 길이 기준, 생략하면 부동소수점 폭)
-   */
-  function valueRows(bits, f, width) {
-    const w = width || f.bits;
+  /** 결과: 정확한 값(주), 간단 표기, 16진, 10진 정수(부호 있음) */
+  function valueRows(bits, f) {
     const exact = I.exactDecimal(bits, f);
     const approx = I.displayString(bits, f);
     const hex = '0x' + I.bitsToHex(bits, f);
-    const int = fmtInt(I.signedAt(bits, w));
-    const uint = fmtInt(I.unsignedAt(bits, w));
-    const wHex = '0x' + I.unsignedAt(bits, w).toString(16).toUpperCase().padStart(w / 4, '0');
+    const int = I.bitsToSignedString(bits, f);
     return `
       <dt>분류</dt><dd>${kindBadge(bits, f)}</dd>
       <dt>값 (정확)</dt><dd><span data-out="exact" class="value-main">${esc(exact)}</span>${copyBtn(exact)}</dd>
       <dt>간단 표기</dt><dd><span data-out="dec">${esc(approx)}</span>${copyBtn(approx)}</dd>
       <dt>16진</dt><dd><span data-out="hex">0x${esc(I.bitsToHexGrouped(bits, f))}</span>${copyBtn(hex)}</dd>
-      <dt>Signed</dt><dd><span data-out="int" class="value-main">${esc(int)}</span>${copyBtn(int)} <span class="hint" data-out="int-width">${w}비트 (${esc(wHex)})</span></dd>
-      <dt>Unsigned</dt><dd><span data-out="uint" class="value-main">${esc(uint)}</span>${copyBtn(uint)} <span class="hint">${w}비트 (${esc(wHex)})</span></dd>`;
+      <dt>10진 정수</dt><dd><span data-out="int">${esc(int)}</span>${copyBtn(int)}</dd>`;
   }
 
   function fieldRows(bits, f) {
@@ -142,7 +132,6 @@
       this.mode = this.opts.mode || 'hex';
       this.bits = this.opts.bits !== undefined ? this.opts.bits : null;
       this.valid = true;
-      this.intWidth = null; // 입력한 텍스트 길이 기준 정수 폭 (null이면 부동소수점 폭)
       this.input = $('.num-input', root);
       this.errEl = $('.input-error', root);
       this.noteEl = $('.input-note', root);
@@ -161,7 +150,6 @@
       if (text.trim() === '') {
         // 빈 입력: 오류 없이 값을 비운다
         this.bits = null;
-        this.intWidth = null;
         this.clearError();
         this.update();
         return;
@@ -184,7 +172,6 @@
         return;
       }
       this.bits = r.bits;
-      this.intWidth = Math.min(I.intWidthOf(text, this.mode) || f.bits, f.bits);
       this.clearError();
       this.update(true, note);
     }
@@ -205,7 +192,6 @@
 
     setBits(bits) {
       this.bits = bits;
-      this.intWidth = null; // 비트 클릭·특수값: 부동소수점 전체 폭으로 읽는다
       this.refill();
       this.clearError();
       this.update();
@@ -223,7 +209,6 @@
     /** 정밀도 전환: 값을 새 형식으로 변환 (float64→float32는 반올림, NaN은 비트로 직접 이동) */
     convertFormat(from, to) {
       if (this.bits !== null) this.bits = I.convertBits(this.bits, from, to);
-      this.intWidth = null;
       this.refill();
       this.clearError();
       this.update(false);
@@ -253,7 +238,7 @@
       return;
     }
     $('#converter .details').innerHTML =
-      `<dl class="kv">${valueRows(ni.bits, f, ni.intWidth)}${fieldRows(ni.bits, f)}</dl>` +
+      `<dl class="kv">${valueRows(ni.bits, f)}${fieldRows(ni.bits, f)}</dl>` +
       `<div class="formula" aria-label="계산식">${formulaHTML(ni.bits, f)}</div>`;
   }
   const conv = new NumberInput($('#converter'), { mode: 'hex', onChange: (ni) => renderConverterDetails(ni) });
@@ -266,7 +251,7 @@
     const f = state.fmt;
     $('.summary-line', ni.root).innerHTML = ni.bits === null ? '' :
       `값 ${esc(I.exactDecimal(ni.bits, f))} · 16진 0x${esc(I.bitsToHexGrouped(ni.bits, f))} · ` +
-      `Signed ${esc(fmtInt(I.signedAt(ni.bits, ni.intWidth || f.bits)))} · Unsigned ${esc(fmtInt(I.unsignedAt(ni.bits, ni.intWidth || f.bits)))} (${ni.intWidth || f.bits}비트)`;
+      `10진 정수 ${esc(I.bitsToSignedString(ni.bits, f))}`;
   }
 
   const signed = (r) => (r.n > 0n ? '+' : '');

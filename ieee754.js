@@ -526,29 +526,20 @@
   }
 
   // ───────────────────────── 정수 비트 패턴 / 바이트 순서 ─────────────────────────
-  /** n비트 정수 범위. signedness: 'signed' | 'unsigned' | 생략(둘 다 허용: −2^(n−1) … 2^n−1) */
-  function intRange(f, signedness) {
-    f = fmtOf(f);
-    const n = BigInt(f.bits);
-    if (signedness === 'signed') return { min: -(1n << (n - 1n)), max: (1n << (n - 1n)) - 1n };
-    if (signedness === 'unsigned') return { min: 0n, max: (1n << n) - 1n };
-    return { min: -(1n << (n - 1n)), max: (1n << n) - 1n };
-  }
-
   /**
-   * 10진 정수를 비트 패턴으로 파싱 (예: 1159220176 → 0x45184BD0). 음수는 2의 보수.
-   * signedness: 'signed'(int32/int64) | 'unsigned'(uint32/uint64) | 생략(둘 다 허용)
+   * 10진 정수를 비트 패턴으로 파싱 (예: 1159220176 → 0x45184BD0).
+   * 0 … 2^n−1 (부호 없는 정수) 또는 −2^(n−1) … −1 (2의 보수) 범위를 받는다.
    */
-  function parseIntegerBits(str, f, signedness) {
+  function parseIntegerBits(str, f) {
     f = fmtOf(f);
     const t = String(str).replace(/[\s_,]/g, '');
     if (t === '') return { ok: false, error: '값을 입력하세요.' };
     if (!/^[+-]?\d+$/.test(t)) return { ok: false, error: '10진 정수만 입력하세요 (예: 1159220176). 소수점·지수는 쓸 수 없습니다.' };
     let v = BigInt(t);
-    const { min, max } = intRange(f, signedness);
-    if (v > max || v < min) {
-      const name = signedness === 'signed' ? `Signed int${f.bits}` : signedness === 'unsigned' ? `Unsigned uint${f.bits}` : `${f.name}(${f.bits}비트)`;
-      return { ok: false, error: `${name} 범위를 벗어났습니다: ${min} ~ ${max}` };
+    const max = mask(f.bits);
+    const minNeg = -(1n << BigInt(f.bits - 1));
+    if (v > max || v < minNeg) {
+      return { ok: false, error: `${f.name}(${f.bits}비트) 범위를 벗어났습니다: 0 ~ ${max} (음수는 ${minNeg}까지)` };
     }
     if (v < 0n) v += 1n << BigInt(f.bits); // 2의 보수
     return { ok: true, bits: v };
@@ -578,12 +569,6 @@
     return String(bitsToNumber(bits, f));
   }
 
-  /** 비트 패턴을 부호 없는 정수로: 0xFFFFFFFF → "4294967295" */
-  function bitsToUnsignedString(bits, f) {
-    f = fmtOf(f);
-    return (bits & mask(f.bits)).toString();
-  }
-
   /** 비트 패턴을 부호 있는 정수(2의 보수)로: 0xF03D303D303D303D → "-1135698491667042243" */
   function bitsToSignedString(bits, f) {
     f = fmtOf(f);
@@ -591,42 +576,8 @@
     return (bits & top ? bits - (top << 1n) : bits).toString();
   }
 
-  // ───── 입력 길이 기준 정수 해석 (Signed / Unsigned) ─────
-  const INT_WIDTHS = [8, 16, 32, 64];
-
-  /**
-   * 입력한 텍스트가 뜻하는 정수 비트 폭.
-   *  16진: 자릿수로 정한다 (2자리 → 8, 4자리 → 16, 8자리 → 32, 16자리 → 64비트; 사이 값은 올림)
-   *  10진: 값이 Signed 또는 Unsigned 범위에 들어가는 가장 작은 폭 (-4035 → 16, 61501 → 16, 70000 → 32)
-   * 해석할 수 없으면 null.
-   */
-  function intWidthOf(str, mode) {
-    if (mode === 'hex') {
-      let t = String(str).replace(/[\s_]/g, '');
-      if (/^0x/i.test(t)) t = t.slice(2);
-      if (!/^[0-9a-f]+$/i.test(t) || t.length > 16) return null;
-      return INT_WIDTHS.find((w) => t.length * 4 <= w);
-    }
-    const t = String(str).replace(/[\s_,]/g, '');
-    if (!/^[+-]?\d+$/.test(t)) return null;
-    const v = BigInt(t);
-    const w = INT_WIDTHS.find((n) => v >= -(1n << BigInt(n - 1)) && v <= (1n << BigInt(n)) - 1n);
-    return w === undefined ? null : w;
-  }
-
-  /** 비트 패턴의 하위 width비트를 부호 없는 정수로 */
-  function unsignedAt(bits, width) {
-    return bits & mask(width);
-  }
-  /** 비트 패턴의 하위 width비트를 부호 있는 정수(2의 보수)로: F03D, 16 → -4035 */
-  function signedAt(bits, width) {
-    const u = bits & mask(width);
-    const top = 1n << BigInt(width - 1);
-    return u & top ? u - (top << 1n) : u;
-  }
-
   /** 자동 정밀도: 16진 9자리 이상 또는 32비트 정수 범위를 넘는 10진이면 float64 */
-  function autoFormat(str, mode, signedness) {
+  function autoFormat(str, mode) {
     if (mode === 'hex') {
       let t = String(str).replace(/[\s_]/g, '');
       if (/^0x/i.test(t)) t = t.slice(2);
@@ -635,11 +586,7 @@
     const t = String(str).replace(/[\s_,]/g, '');
     if (!/^[+-]?\d+$/.test(t)) return FORMATS.float32;
     const v = BigInt(t);
-    const { min, max } = intRange(FORMATS.float32, signedness);
-    // 32비트 범위를 넘으면 64비트 (음수 Unsigned처럼 어디에도 맞지 않으면 32비트로 두어 오류를 보여준다)
-    if (v >= min && v <= max) return FORMATS.float32;
-    const r64 = intRange(FORMATS.float64, signedness);
-    return v >= r64.min && v <= r64.max ? FORMATS.float64 : FORMATS.float32;
+    return v > 0xFFFFFFFFn || v < -0x80000000n ? FORMATS.float64 : FORMATS.float32;
   }
 
   const BYTE_ORDERS = [
@@ -680,7 +627,7 @@
 
   return {
     FORMATS, SPECIALS, OPS: Object.keys(OPS), BYTE_ORDERS,
-    parseIntegerBits, parseHexLoose, reorderBytes, displayString, bitsToSignedString, bitsToUnsignedString, autoFormat, intRange, intWidthOf, signedAt, unsignedAt,
+    parseIntegerBits, parseHexLoose, reorderBytes, displayString, bitsToSignedString, autoFormat,
     numberToBits, bitsToNumber, decompose, compose, toScaled, toRational,
     exactDecimal, scaledToDecimal, shortestDecimal,
     parseHex, parseDecimal, parseDecimalExact,
