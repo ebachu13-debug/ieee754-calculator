@@ -61,16 +61,18 @@
     return `<button type="button" class="btn small" data-copy="${esc(text)}" title="복사">복사</button>`;
   }
 
-  /** 결과는 항상 10진과 16진을 함께 보여준다 */
+  /** 결과: 정확한 값(주), 간단 표기, 16진, 10진 정수(부호 있음) */
   function valueRows(bits, f) {
-    const dec = I.shortestDecimal(bits, f);
-    const hex = '0x' + I.bitsToHex(bits, f);
     const exact = I.exactDecimal(bits, f);
+    const approx = I.displayString(bits, f);
+    const hex = '0x' + I.bitsToHex(bits, f);
+    const int = I.bitsToSignedString(bits, f);
     return `
       <dt>분류</dt><dd>${kindBadge(bits, f)}</dd>
-      <dt>10진</dt><dd><span data-out="dec">${esc(dec)}</span>${copyBtn(dec)}</dd>
-      <dt>16진 비트</dt><dd><span data-out="hex">0x${esc(I.bitsToHexGrouped(bits, f))}</span>${copyBtn(hex)}</dd>
-      <dt>정확한 저장값</dt><dd><span data-out="exact">${esc(exact)}</span>${copyBtn(exact)}</dd>`;
+      <dt>값 (정확)</dt><dd><span data-out="exact" class="value-main">${esc(exact)}</span>${copyBtn(exact)}</dd>
+      <dt>간단 표기</dt><dd><span data-out="dec">${esc(approx)}</span>${copyBtn(approx)}</dd>
+      <dt>16진</dt><dd><span data-out="hex">0x${esc(I.bitsToHexGrouped(bits, f))}</span>${copyBtn(hex)}</dd>
+      <dt>10진 정수</dt><dd><span data-out="int">${esc(int)}</span>${copyBtn(int)}</dd>`;
   }
 
   function fieldRows(bits, f) {
@@ -118,15 +120,18 @@
 
   // ───────────────────────── 입력 컴포넌트 ─────────────────────────
   /**
-   * 형식 토글(10진/16진) + 입력창 + 인라인 오류 + 클릭 가능한 비트.
-   * 상태의 원본은 bits(BigInt). intended는 입력창의 10진 텍스트가 뜻하는 정확한 유리수(16진 모드면 null).
+   * 형식 토글(10진 정수 / 16진 / 실수) + 입력창 + 인라인 오류 + 클릭 가능한 비트.
+   *  - 10진: 비트 패턴을 정수로 쓴 값 (간단 변환기와 같은 규칙, 음수는 2의 보수)
+   *  - 16진: 비트 패턴 (짧으면 앞을 0으로 채움)
+   *  - 실수: 0.1 같은 실수 값을 가장 가까운 부동소수점으로 반올림
+   * 상태의 원본은 bits(BigInt, 입력 전에는 null). intended는 실수 모드에서 입력한 텍스트의 정확한 유리수.
    */
   class NumberInput {
     constructor(root, opts) {
       this.root = root;
       this.opts = opts || {};
       this.mode = this.opts.mode || 'hex';
-      this.bits = this.opts.bits !== undefined ? this.opts.bits : 0n;
+      this.bits = this.opts.bits !== undefined ? this.opts.bits : null;
       this.intended = null;
       this.valid = true;
       this.input = $('.num-input', root);
@@ -144,7 +149,24 @@
 
     parse() {
       const text = this.input.value;
-      const r = this.mode === 'hex' ? I.parseHex(text, this.f) : I.parseDecimal(text, this.f);
+      if (text.trim() === '') {
+        // 빈 입력: 오류 없이 값을 비운다
+        this.bits = null;
+        this.intended = null;
+        this.clearError();
+        this.update();
+        return;
+      }
+      let note = '';
+      // 64비트가 필요한 입력(16진 9자리 이상, 32비트 범위를 넘는 정수)이면 float64로 자동 전환
+      if (this.mode !== 'real' && this.f.bits === 32 && I.autoFormat(text, this.mode).bits === 64) {
+        switchPrecision(I.FORMATS.float64, this);
+        note = '64비트 값이라 정밀도를 float64로 자동 전환했습니다.';
+      }
+      const f = this.f;
+      const r = this.mode === 'hex' ? I.parseHexLoose(text, f)
+        : this.mode === 'dec' ? I.parseIntegerBits(text, f)
+          : I.parseDecimal(text, f);
       if (!r.ok) {
         // 잘못된 입력: 인라인 오류만 표시하고 이전 결과(bits)는 그대로 둔다
         this.valid = false;
@@ -155,9 +177,9 @@
         return;
       }
       this.bits = r.bits;
-      this.intended = this.mode === 'dec' ? r.rational : null;
+      this.intended = this.mode === 'real' ? r.rational : null;
       this.clearError();
-      this.update();
+      this.update(true, note);
     }
 
     clearError() {
@@ -169,9 +191,13 @@
 
     /** 현재 bits를 현재 형식의 텍스트로 입력창에 채운다 */
     refill() {
+      this.intended = null;
+      this.input.placeholder = { dec: '10진 정수 입력', hex: '16진 입력', real: '실수 입력 (예: 0.1)' }[this.mode];
+      if (this.bits === null) { this.input.value = ''; return; }
       if (this.mode === 'hex') {
-        this.input.value = '0x' + I.bitsToHex(this.bits, this.f);
-        this.intended = null;
+        this.input.value = I.bitsToHex(this.bits, this.f);
+      } else if (this.mode === 'dec') {
+        this.input.value = I.bitsToSignedString(this.bits, this.f);
       } else {
         const s = I.shortestDecimal(this.bits, this.f);
         this.input.value = s;
@@ -198,40 +224,43 @@
 
     /** 정밀도 전환: 값을 새 형식으로 변환 (float64→float32는 반올림, NaN은 비트로 직접 이동) */
     convertFormat(from, to) {
-      this.bits = I.convertBits(this.bits, from, to);
+      if (this.bits !== null) this.bits = I.convertBits(this.bits, from, to);
       this.refill();
       this.clearError();
       this.update(false);
     }
 
     flip(pos) {
-      this.setBits(this.bits ^ (1n << BigInt(pos)));
+      if (this.bits !== null) this.setBits(this.bits ^ (1n << BigInt(pos)));
     }
 
-    update(notify) {
-      renderBits(this.bitsEl, this.bits, this.f, (pos) => this.flip(pos));
-      const p = I.decompose(this.bits, this.f);
-      this.noteEl.textContent = this.mode === 'dec' && p.kind === 'nan' && this.bits !== I.canonicalNaN(this.f, p.sign)
-        ? '10진 표기로는 NaN의 signaling/페이로드 비트를 표현할 수 없어 "NaN"으로 표시합니다 (비트는 그대로 유지).'
-        : '';
+    update(notify, note) {
+      if (this.bits === null) {
+        this.bitsEl.innerHTML = '';
+        this.noteEl.textContent = '';
+      } else {
+        renderBits(this.bitsEl, this.bits, this.f, (pos) => this.flip(pos));
+        const p = I.decompose(this.bits, this.f);
+        this.noteEl.textContent = note || (this.mode === 'real' && p.kind === 'nan' && this.bits !== I.canonicalNaN(this.f, p.sign)
+          ? '실수 표기로는 NaN의 signaling/페이로드 비트를 표현할 수 없어 "NaN"으로 표시합니다 (비트는 그대로 유지).'
+          : '');
+      }
       this.opts.onChange && this.opts.onChange(this, notify !== false);
     }
   }
 
   // ───────────────────────── 변환기 ─────────────────────────
-  const conv = new NumberInput($('#converter'), {
-    mode: 'hex',
-    bits: 0x40490FDBn,
-    onChange: (ni) => renderConverterDetails(ni),
-  });
-
   function renderConverterDetails(ni) {
     const f = state.fmt;
+    if (ni.bits === null) {
+      $('#converter .details').innerHTML = '<p class="hint">값을 입력하세요.</p>';
+      return;
+    }
     $('#converter .details').innerHTML =
       `<dl class="kv">${valueRows(ni.bits, f)}${fieldRows(ni.bits, f)}</dl>` +
       `<div class="formula" aria-label="계산식">${formulaHTML(ni.bits, f)}</div>`;
   }
-  renderConverterDetails(conv);
+  const conv = new NumberInput($('#converter'), { mode: 'hex', onChange: (ni) => renderConverterDetails(ni) });
 
   // ───────────────────────── 연산 ─────────────────────────
   const OP_SYMBOL = { '+': '+', '-': '−', '*': '×', '/': '÷' };
@@ -239,9 +268,9 @@
 
   function operandSummary(ni) {
     const f = state.fmt;
-    $('.summary-line', ni.root).innerHTML =
-      `10진 ${esc(I.shortestDecimal(ni.bits, f))} · 16진 0x${esc(I.bitsToHexGrouped(ni.bits, f))} · ` +
-      `저장값 ${esc(I.exactDecimal(ni.bits, f))}`;
+    $('.summary-line', ni.root).innerHTML = ni.bits === null ? '' :
+      `값 ${esc(I.exactDecimal(ni.bits, f))} · 16진 0x${esc(I.bitsToHexGrouped(ni.bits, f))} · ` +
+      `10진 정수 ${esc(I.bitsToSignedString(ni.bits, f))}`;
   }
 
   const signed = (r) => (r.n > 0n ? '+' : '');
@@ -276,6 +305,14 @@
     $('#result-op').textContent = OP_SYMBOL[op];
     operandSummary(A);
     operandSummary(B);
+    if (A.bits === null || B.bits === null) {
+      $('.bits', res).innerHTML = '';
+      $('.result-values', res).innerHTML = '';
+      $('.calc-note', res).innerHTML = 'A와 B를 입력하세요.';
+      $('.errors', res).innerHTML = '';
+      res.classList.remove('stale');
+      return;
+    }
     const r = I.compute(A.bits, B.bits, op, f, A.intended, B.intended);
     renderBits($('.bits', res), r.bits, f, null);
     $('.result-values', res).innerHTML = valueRows(r.bits, f);
@@ -290,20 +327,20 @@
     let html = '';
     if (r.exactIntended) {
       const sameAsStored = I.ratSub(r.exactIntended, r.exactStored).n === 0n;
-      html += errorBox('intended', '입력한 10진 값 기준 오차 (수학적 정확값과 비교)', r.exactIntended, r.errorIntended, null);
-      if (sameAsStored) html += '<p class="hint">입력한 10진 값이 정확히 저장되어 아래 기준과 정확값이 같습니다.</p>';
+      html += errorBox('intended', '입력한 실수 값 기준 오차 (수학적 정확값과 비교)', r.exactIntended, r.errorIntended, null);
+      if (sameAsStored) html += '<p class="hint">입력한 실수 값이 정확히 저장되어 아래 기준과 정확값이 같습니다.</p>';
     }
     if (r.exactStored) {
       html += errorBox('stored', '저장된 피연산자 기준 오차 (이 연산의 반올림 오차)', r.exactStored, r.errorStored, r.ulp);
     }
-    if (!r.exactIntended && r.exactStored && (A.mode !== 'dec' || B.mode !== 'dec')) {
-      html += '<p class="hint">A와 B를 모두 10진으로 입력하면, 입력한 10진 값(예: 0.1, 0.2) 그대로의 수학적 정확값과의 오차도 표시합니다.</p>';
+    if (!r.exactIntended && r.exactStored && (A.mode !== 'real' || B.mode !== 'real')) {
+      html += '<p class="hint">A와 B를 모두 "실수"로 입력하면, 입력한 값(예: 0.1, 0.2) 그대로의 수학적 정확값과의 오차도 표시합니다.</p>';
     }
     $('.errors', res).innerHTML = html;
   }
 
-  calc.A = new NumberInput($('#opA'), { mode: 'hex', bits: 0x3DCCCCCDn, onChange: recompute, onInvalid: recompute });
-  calc.B = new NumberInput($('#opB'), { mode: 'hex', bits: 0x3E4CCCCDn, onChange: recompute, onInvalid: recompute });
+  calc.A = new NumberInput($('#opA'), { mode: 'hex', onChange: recompute, onInvalid: recompute });
+  calc.B = new NumberInput($('#opB'), { mode: 'hex', onChange: recompute, onInvalid: recompute });
 
   function setOperator(op) {
     calc.op = op;
@@ -323,8 +360,8 @@
   }
   $('#example-01-02').addEventListener('click', () => {
     setPrecision('float64');
-    typeInto(calc.A, 'dec', '0.1');
-    typeInto(calc.B, 'dec', '0.2');
+    typeInto(calc.A, 'real', '0.1');
+    typeInto(calc.B, 'real', '0.2');
     setOperator('+');
   });
   recompute();
@@ -355,16 +392,17 @@
 
   // ───────────────────────── 정밀도 전환 ─────────────────────────
   const listeners = { precision: [recompute, renderSpecialButtons] };
+  /** 정밀도 전환. skip: 지금 입력 중인 칸(값을 변환하지 않고 새 정밀도로 다시 파싱한다) */
+  function switchPrecision(to, skip) {
+    $$('#precision [data-prec]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.prec === to.name)));
+    if (to === state.fmt) return;
+    const from = state.fmt;
+    state.fmt = to;
+    inputs.forEach((ni) => { if (ni !== skip) ni.convertFormat(from, to); });
+    listeners.precision.forEach((fn) => fn(from, to));
+  }
   $$('#precision [data-prec]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const to = I.FORMATS[btn.dataset.prec];
-      $$('#precision [data-prec]').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
-      if (to === state.fmt) return;
-      const from = state.fmt;
-      state.fmt = to;
-      inputs.forEach((ni) => ni.convertFormat(from, to));
-      listeners.precision.forEach((fn) => fn(from, to));
-    });
+    btn.addEventListener('click', () => switchPrecision(I.FORMATS[btn.dataset.prec]));
   });
 
   // 복사 버튼 (이벤트 위임)
@@ -383,5 +421,5 @@
   });
 
   // 디버깅/테스트용 노출
-  window.IEEE754App = { state, inputs, conv, calc, recompute, setOperator, setPrecision, typeInto, NumberInput, renderBits, valueRows, kindBadge, formulaHTML, listeners, esc, num };
+  window.IEEE754App = { state, inputs, conv, calc, recompute, setOperator, setPrecision, switchPrecision, typeInto, NumberInput, renderBits, valueRows, kindBadge, formulaHTML, listeners, esc, num };
 })();
