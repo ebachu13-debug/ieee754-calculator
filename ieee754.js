@@ -591,6 +591,40 @@
     return (bits & top ? bits - (top << 1n) : bits).toString();
   }
 
+  // ───── 입력 길이 기준 정수 해석 (Signed / Unsigned) ─────
+  const INT_WIDTHS = [8, 16, 32, 64];
+
+  /**
+   * 입력한 텍스트가 뜻하는 정수 비트 폭.
+   *  16진: 자릿수로 정한다 (2자리 → 8, 4자리 → 16, 8자리 → 32, 16자리 → 64비트; 사이 값은 올림)
+   *  10진: 값이 Signed 또는 Unsigned 범위에 들어가는 가장 작은 폭 (-4035 → 16, 61501 → 16, 70000 → 32)
+   * 해석할 수 없으면 null.
+   */
+  function intWidthOf(str, mode) {
+    if (mode === 'hex') {
+      let t = String(str).replace(/[\s_]/g, '');
+      if (/^0x/i.test(t)) t = t.slice(2);
+      if (!/^[0-9a-f]+$/i.test(t) || t.length > 16) return null;
+      return INT_WIDTHS.find((w) => t.length * 4 <= w);
+    }
+    const t = String(str).replace(/[\s_,]/g, '');
+    if (!/^[+-]?\d+$/.test(t)) return null;
+    const v = BigInt(t);
+    const w = INT_WIDTHS.find((n) => v >= -(1n << BigInt(n - 1)) && v <= (1n << BigInt(n)) - 1n);
+    return w === undefined ? null : w;
+  }
+
+  /** 비트 패턴의 하위 width비트를 부호 없는 정수로 */
+  function unsignedAt(bits, width) {
+    return bits & mask(width);
+  }
+  /** 비트 패턴의 하위 width비트를 부호 있는 정수(2의 보수)로: F03D, 16 → -4035 */
+  function signedAt(bits, width) {
+    const u = bits & mask(width);
+    const top = 1n << BigInt(width - 1);
+    return u & top ? u - (top << 1n) : u;
+  }
+
   /** 자동 정밀도: 16진 9자리 이상 또는 32비트 정수 범위를 넘는 10진이면 float64 */
   function autoFormat(str, mode, signedness) {
     if (mode === 'hex') {
@@ -646,7 +680,7 @@
 
   return {
     FORMATS, SPECIALS, OPS: Object.keys(OPS), BYTE_ORDERS,
-    parseIntegerBits, parseHexLoose, reorderBytes, displayString, bitsToSignedString, bitsToUnsignedString, autoFormat, intRange,
+    parseIntegerBits, parseHexLoose, reorderBytes, displayString, bitsToSignedString, bitsToUnsignedString, autoFormat, intRange, intWidthOf, signedAt, unsignedAt,
     numberToBits, bitsToNumber, decompose, compose, toScaled, toRational,
     exactDecimal, scaledToDecimal, shortestDecimal,
     parseHex, parseDecimal, parseDecimalExact,

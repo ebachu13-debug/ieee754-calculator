@@ -566,6 +566,38 @@
     eq(I.autoFormat('-1135698491667042243', 'dec', 'signed').name, 'float64');
   });
 
+  test('Signed/Unsigned', '입력 길이 기준 정수 해석: F03D → Signed -4035 / Unsigned 61501', () => {
+    eq(I.intWidthOf('F03D', 'hex'), 16);
+    const b = I.parseHexLoose('F03D', F32).bits;
+    eq(I.signedAt(b, 16), -4035n);
+    eq(I.unsignedAt(b, 16), 61501n);
+    eq(I.intWidthOf('F0', 'hex'), 8);
+    eq(I.signedAt(0xF0n, 8), -16n); eq(I.unsignedAt(0xF0n, 8), 240n);
+    eq(I.intWidthOf('0x7F', 'hex'), 8);
+    eq(I.intWidthOf('F03', 'hex'), 16, '3자리 → 16비트로 올림');
+    eq(I.intWidthOf('F03D303D', 'hex'), 32);
+    eq(I.signedAt(0xF03D303Dn, 32), BigInt(0xF03D303D) - (1n << 32n));
+    eq(I.intWidthOf('F03D 303D 303D 303D', 'hex'), 64);
+    eq(I.signedAt(0xF03D303D303D303Dn, 64), -1135698491667042243n);
+    eq(I.unsignedAt(0xF03D303D303D303Dn, 64), 17311045582042509373n);
+    eq(I.intWidthOf('12345', 'hex'), 32, '5자리 → 32비트');
+    eq(I.intWidthOf('xyz', 'hex'), null);
+  });
+
+  test('Signed/Unsigned', '10진 입력의 정수 폭', () => {
+    eq(I.intWidthOf('-4035', 'dec'), 16);
+    eq(I.intWidthOf('61501', 'dec'), 16);
+    eq(I.intWidthOf('200', 'dec'), 8);
+    eq(I.intWidthOf('-129', 'dec'), 16);
+    eq(I.intWidthOf('70000', 'dec'), 32);
+    eq(I.intWidthOf('1159220176', 'dec'), 32);
+    eq(I.intWidthOf('-1135698491667042243', 'dec'), 64);
+    eq(I.intWidthOf('18446744073709551616', 'dec'), null, '64비트 초과');
+    // -4035를 10진으로 넣으면 하위 16비트는 F03D
+    const b = I.parseIntegerBits('-4035', F32).bits;
+    eq(I.signedAt(b, 16), -4035n); eq(I.unsignedAt(b, 16), 61501n);
+  });
+
   // ───── 실행기 ─────
   function run() {
     const results = [];
